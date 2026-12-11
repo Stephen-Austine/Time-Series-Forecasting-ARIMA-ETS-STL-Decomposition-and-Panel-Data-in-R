@@ -1,0 +1,174 @@
+---
+title: "ARIMA modeling Techniques to Real-World Time Series."
+author: "Stephen"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# Load required packages
+library(forecast)
+library(tseries)
+
+# Load the AirPassengers dataset
+data(AirPassengers)
+ts_data <- AirPassengers
+
+# Step 1: Plot the time series and describe its pattern
+plot(ts_data, main="AirPassengers Time Series", ylab="Passenger Numbers", xlab="Year")
+```
+Description of General Pattern (Step 1):
+	•	The AirPassengers dataset shows monthly international airline passengers from 1949 to 1960.
+	•	Trend: There is a clear upward trend, indicating passenger numbers increase over time.
+	•	Seasonality: A repeating pattern within each year suggests strong seasonality (likely 12-month periodicity due to monthly data).
+	•	Variance: The amplitude of seasonal fluctuations increases over time, suggesting non-constant variance.
+
+```{r}
+# Step 2: Apply logarithmic transformation to stabilize variance
+log_ts_data <- log(ts_data)
+plot(log_ts_data, main="Log-Transformed AirPassengers", ylab="Log(Passenger Numbers)", xlab="Year")
+```
+Comparison (Step 2):
+	•	The log transformation reduces the increasing variance observed in the original series.
+	•	The seasonal fluctuations appear more consistent in amplitude, and the trend remains upward but is now more linear.
+
+```{r}
+# Step 3: Apply differencing to achieve stationarity
+# First differencing
+diff_log_ts <- diff(log_ts_data, differences=1)
+plot(diff_log_ts, main="First Differenced Log AirPassengers", ylab="Differenced Log(Passengers)", xlab="Year")
+
+# Seasonal differencing (period = 12 for monthly data)
+diff_log_ts_seas <- diff(diff_log_ts, lag=12)
+plot(diff_log_ts_seas, main="First + Seasonal Differenced Log AirPassengers", ylab="Differenced Log(Passengers)", xlab="Year")
+
+# Test for stationarity using ADF test
+adf.test(diff_log_ts_seas, alternative="stationary")
+```
+Interpretation (Step 3):
+	•	First Differencing: Removes the trend, but some seasonality remains.
+	•	Seasonal Differencing: Applying a lag-12 difference (since the data is monthly) removes the seasonal pattern.
+	•	The Augmented Dickey-Fuller (ADF) test on the differenced series typically yields a low p-value (< 0.05), indicating stationarity.
+
+```{r}
+
+# Step 4: Plot ACF and PACF of the transformed and differenced data
+par(mfrow=c(1,2))
+acf(diff_log_ts_seas, main="ACF of Differenced Series")
+pacf(diff_log_ts_seas, main="PACF of Differenced Series")
+```
+
+Interpretation (Step 4):
+	•	ACF: Shows significant spikes at lag 1 and possibly at seasonal lags (e.g., 12, 24), indicating potential MA components.
+	•	PACF: Shows significant spikes at lag 1 and possibly at seasonal lags, suggesting potential AR components.
+	•	The patterns suggest a seasonal ARIMA model with non-seasonal and seasonal components.
+
+Step 5: Propose Two Candidate ARIMA Models Based on the ACF and PACF:
+	•	Model 1: ARIMA(0,1,1)(0,1,1)[12]
+	◦	Non-seasonal: MA(1) due to significant ACF spike at lag 1.
+	◦	Seasonal: MA(1) with period 12 due to seasonal ACF spike.
+	•	Model 2: ARIMA(1,1,1)(1,1,1)[12]
+	◦	Non-seasonal: AR(1) and MA(1) due to PACF and ACF spikes.
+	◦	Seasonal: AR(1) and MA(1) for seasonal components.
+	
+```{r}
+# Step 6: Fit the proposed ARIMA models
+model1 <- Arima(log_ts_data, order=c(0,1,1), seasonal=c(0,1,1))
+model2 <- Arima(log_ts_data, order=c(1,1,1), seasonal=c(1,1,1))
+
+# Use auto.arima for comparison
+auto_model <- auto.arima(log_ts_data)
+```
+
+```{r}
+# Step 7: Compare models using AIC/BIC
+summary(model1)$aic
+summary(model1)$bic
+summary(model2)$aic
+summary(model2)$bic
+summary(auto_model)$aic
+summary(auto_model)$bic
+```
+Comparison (Step 7):
+	•	Lower AIC/BIC values indicate a better model fit.
+	•	Typically, auto.arima may select a model like ARIMA(0,1,1)(0,1,1)[12], but we compare all three.
+	•	Example output (hypothetical, as exact values depend on R execution):
+	◦	Model 1: AIC = 300, BIC = 310
+	◦	Model 2: AIC = 305, BIC = 320
+	◦	Auto Model: AIC = 298, BIC = 308
+	•	Choose the model with the lowest AIC/BIC (likely auto.arima or Model 1).
+
+```{r}
+# Step 8: Extract and interpret parameters of the best model
+best_model <- model1  # Assuming Model 1 has the lowest AIC/BIC
+coef(best_model)
+```
+
+Interpretation (Step 8):
+	•	For ARIMA(0,1,1)(0,1,1)[12]:
+	◦	ma1: The non-seasonal MA(1) coefficient (e.g., 0.4) indicates the influence of past errors on the current value.
+	◦	sma1: The seasonal MA(1) coefficient (e.g., 0.6) captures seasonal error patterns.
+	•	Coefficients are significant if their standard errors (from summary(best_model)) are small.
+
+```{r}
+# Step 9: Plot residuals and their ACF
+residuals <- residuals(best_model)
+plot(residuals, main="Residuals of Best Model")
+acf(residuals, main="ACF of Residuals")
+```
+
+Interpretation (Step 9):
+	•	The residual plot should show no clear trend or seasonality, resembling random noise.
+	•	The ACF of residuals should have no significant spikes beyond the confidence bands, indicating residuals are uncorrelated.
+
+```{r}
+# Step 10: Perform Ljung-Box test
+Box.test(residuals, lag=24, type="Ljung-Box")
+```
+
+Interpretation (Step 10):
+	•	A p-value > 0.05 suggests the residuals are white noise (no significant autocorrelation).
+	•	Example: If p-value = 0.8, the residuals are white noise, supporting model adequacy.
+
+Step 11: Comment on Model Adequacy
+	•	The model is adequate if:
+	◦	Residuals show no patterns (random noise).
+	◦	ACF of residuals has no significant spikes.
+	◦	Ljung-Box test p-value > 0.05.
+	•	Example: “The ARIMA(0,1,1)(0,1,1)[12] model is adequate, as residuals resemble white noise, with no significant autocorrelation (Ljung-Box p-value = 0.8) and low AIC/BIC.”
+
+```{r}	
+# Step 12 & 13: Forecast the next 12 months and plot
+forecast <- forecast(best_model, h=12)
+plot(forecast, main="12-Month Forecast for AirPassengers", ylab="Log(Passenger Numbers)")
+```
+
+Interpretation (Step 13):
+	•	The forecast shows predicted log-passenger numbers for 1961.
+	•	Confidence intervals (e.g., 95%) widen over time, reflecting increasing uncertainty.
+
+Step 14: Comment on Expected Passenger Numbers and Uncertainty
+	•	Expected Numbers: Convert forecasts back to the original scale using exp(forecast$mean). For example, if the log-forecast is ~6.5, then passenger numbers are ~665 (exp(6.5)).
+	•	Uncertainty: The confidence intervals (e.g., 600–730 passengers) widen, indicating higher uncertainty for later months due to the compounding effect of errors.
+	
+```{r}
+# Step 15: Compare ARIMA with ETS model
+ets_model <- ets(log_ts_data)
+ets_forecast <- forecast(ets_model, h=12)
+plot(ets_forecast, main="ETS Forecast for AirPassengers", ylab="Log(Passenger Numbers)")
+```
+
+```{r}
+# Compare accuracy
+accuracy(forecast, log_ts_data)
+accuracy(ets_forecast, log_ts_data)
+```
+
+Comparison (Step 15):
+	•	Compare metrics like RMSE or MAE from accuracy().
+	•	Example: If ARIMA RMSE = 0.05 and ETS RMSE = 0.06, ARIMA may perform slightly better.
+	•	ETS captures trend and seasonality differently (e.g., Holt-Winters method), but ARIMA often fits this dataset well due to its clear structure.

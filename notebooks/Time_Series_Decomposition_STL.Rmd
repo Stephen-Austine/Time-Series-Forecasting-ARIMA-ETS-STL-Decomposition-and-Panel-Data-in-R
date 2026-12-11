@@ -1,0 +1,84 @@
+---
+title: "TIME SERIES No. 4"
+author: "stephen 667917"
+date: "2025-06-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r}
+# Load required libraries
+library(fpp3)  # Includes tsibble, dplyr, ggplot2, forecast, etc.
+```
+
+# Question 4: Time Series Decomposition
+
+We use the aus_retail dataset, which contains monthly retail turnover data from the Australian Bureau of Statistics. We focus on:
+
+a. Industry: Cafes, restaurants and catering services
+b. State: Victoria
+c. Period: Q4 1982 to Q4 2018
+
+## Part 4a: Time plot
+```{r}
+# Filter and prepare data
+retail <- aus_retail %>%
+  filter(State == "Victoria",
+         Industry == "Cafes, restaurants and catering services") %>%
+  filter_index("1982 Q4" ~ "2018 Q4")
+
+# Time series plot
+retail %>%
+  autoplot(Turnover) +
+  labs(title = "Retail Turnover: Cafes & Restaurants in Victoria (1982–2018)",
+       x = "Year", y = "Turnover (AUD millions)") +
+  theme_minimal()
+
+```
+Observations:
+
+A strong upward trend is visible over time.
+Regular seasonal patterns occur every year, with peaks likely around December (Q4).
+The amplitude of seasonal fluctuations increases as the turnover increases, suggesting a possible multiplicative structure.
+A noticeable slowdown around 2008 aligns with the Global Financial Crisis.
+
+## Part 4b: Analyze variance structure
+```{r}
+# Seasonal plot to analyze variance structure
+retail %>%
+  gg_season(Turnover, period = "year") +
+  labs(title = "Seasonal Plot: Cafes & Restaurants in Victoria",
+       y = "Turnover (AUD millions)") +
+  theme_minimal()
+```
+Analysis of Variance Structure:
+
+Seasonal fluctuations increase in magnitude as overall turnover increases.
+This pattern is consistent with multiplicative seasonality.
+An additive decomposition would assume constant seasonal effects, which doesn’t match what we observe.
+Therefore, a multiplicative (or log-transformed additive) decomposition is more appropriate.
+
+## Part 4c: Apply decomposition and plot components
+```{r}
+# STL Decomposition (handles multiplicative structure well with robust option)
+retail_stl <- retail %>%
+  model(STL(Turnover ~ season(window = "periodic"), robust = TRUE))
+
+# Extract and plot components
+retail_stl %>%
+  components() %>%
+  autoplot() +
+  labs(title = "STL Decomposition of Retail Turnover") +
+  theme_minimal()
+
+```
+Decomposition Results:
+
+Trend: Shows clear long-term growth, with a small dip around 2008.
+Seasonal: Regular and consistent across years, peaking in December.
+Residual: Fluctuates around zero and appears stable — indicating that the decomposition successfully removed trend and seasonality.
+

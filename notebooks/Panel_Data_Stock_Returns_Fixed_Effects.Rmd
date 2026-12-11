@@ -1,0 +1,55 @@
+---
+title: "stocks"
+author: "Angel"
+date: "2025-02-13"
+output: html_document
+---
+
+This is application of modeling panel data in determining how stock returns are determined by the mentioned independent variables.
+
+Below is the process of simulating data for use.The aim is to determine how interest rates, market caps and internal operations of the company (which is a fixed effect) affect stock returns.
+
+```{r}
+set.seed(14)
+library(dplyr)
+library(plm)
+
+#Setting initial numbers
+n_companies <- 50
+n_years <- 10
+N <- n_companies * n_years  # Total observations
+
+# Creating a panel data structure
+panel_data <- expand.grid(company_id = 1:n_companies, year = 2010:(2010 + n_years - 1))
+
+# Generate variables
+panel_data <- panel_data %>%
+  mutate(
+    interest_rate = runif(N, 1, 5),  # Interest rate of investment, from 1% to 5%
+    market_cap = rnorm(N, mean = 50, sd = 10),
+    firm_effect = rnorm(n_companies, mean = 0, sd = 2)[company_id],  # Firm-specific internal effect
+    stock_return = 5 - 0.5 * interest_rate + 0.1 * market_cap + firm_effect + rnorm(N, 0, 1)  # Stock return formula
+  )
+
+head(panel_data)
+```
+
+*Using a fixed effect (FE) model to determine coefficients.*
+This model was chosen due to variables such as the firm's internal operations that may not necessarily change over time.
+
+```{r}
+fe_model <- plm(stock_return ~ interest_rate + market_cap, data = stocks, model = "within")
+
+summary(fe_model)
+```
+*Interpretation*
+The coefficient for interest rate is negative, which means increasing it will have a negative effect on returns.
+The coefficient for market cap is also statistically significant which means this affects returns positively if increased.
+
+
+
+
+Other possible applications:
+- *Assessing impact of government policies* like tax rates and trade policies by looking at their effect on GDP.
+
+- *Understanding how spending on marketing efforts affects sales* by considering pricing on different efforts over time and how that has affected sales.
